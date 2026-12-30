@@ -13,7 +13,6 @@
 class Player;
 class Unit;
 class Map;
-class ConfigAccess;
 
 enum ItemAcquireMethod
 {
@@ -51,7 +50,7 @@ public:
         return instance;
     }
 
-    void Load(const ConfigAccess& config);
+    void Load();
 
     std::vector<uint32> GetGuildBuffs(uint32 guildId) const;
     std::vector<uint32> GetGuildItems(uint32 guildId) const;

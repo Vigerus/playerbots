@@ -6082,8 +6082,9 @@ void PlayerbotAI::ApplyInventoryCommands()
                 continue;
 
             ItemPosCountVec dest;
+            uint8 bagSlot = 0;
             if (bot->CanUnequipItem(uint16(INVENTORY_SLOT_BAG_0) << 8 | equipmentSlot, false) != EQUIP_ERR_OK ||
-                bot->CanStoreItem(NULL_BAG, NULL_SLOT, dest, item, false) != EQUIP_ERR_OK)
+                bot->CanStoreItem(NULL_BAG, NULL_SLOT, dest, item, bagSlot) != EQUIP_ERR_OK)
                 continue;
 
             bot->RemoveItem(INVENTORY_SLOT_BAG_0, equipmentSlot, true);

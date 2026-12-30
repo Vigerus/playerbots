@@ -20,18 +20,27 @@
 #include <iomanip>
 #include <boost/algorithm/string.hpp>
 #include <regex>
+#include <sstream>
 #include "PlayerbotLoginMgr.h"
 
-std::vector<std::string> ConfigAccess::GetValues(const std::string& name) const
+// lower case names of the set options that have this in their name
+static std::vector<std::string> GetOptionNames(const Config& config, const std::string& name)
 {
-    std::vector<std::string> values;
+    std::vector<std::string> names;
     auto const nameLower = boost::algorithm::to_lower_copy(name);
-    for (auto entry : m_entries)
-        if (entry.first.find(nameLower) != std::string::npos)
-            values.push_back(entry.first);
 
-    return values;
-};
+    // "name = value" lines; list(name) would return only the option with exactly this name
+    std::istringstream options(config.GetSettings().list(""));
+    std::string line;
+    while (std::getline(options, line))
+    {
+        auto const option = boost::algorithm::to_lower_copy(line.substr(0, line.find(' ')));
+        if (option.find(nameLower) != std::string::npos && config.IsSet(option))
+            names.push_back(option);
+    }
+
+    return names;
+}
 
 INSTANTIATE_SINGLETON_1(PlayerbotAIConfig);
 
@@ -121,8 +130,6 @@ bool PlayerbotAIConfig::Initialize()
         sLog.outString("AI Playerbot is Disabled in aiplayerbot.conf");
         return false;
     }
-
-    ConfigAccess* configA = reinterpret_cast<ConfigAccess*>(&config);
 
     BarGoLink::SetOutputState(config.GetBoolDefault("AiPlayerbot.ShowProgressBars", false));
     globalCoolDown = (uint32) config.GetIntDefault("AiPlayerbot.GlobalCooldown", 500);
@@ -302,7 +309,7 @@ bool PlayerbotAIConfig::Initialize()
     
     LoadListString<std::vector<std::string> >(config.GetStringDefault("AiPlayerbot.DefaultLoginCriteria", "maxbots,spareroom,offline"), defaultLoginCriteria);
 
-    std::vector<std::string> criteriaValues = configA->GetValues("AiPlayerbot.LoginCriteria");
+    std::vector<std::string> criteriaValues = GetOptionNames(config, "AiPlayerbot.LoginCriteria");
     std::sort(criteriaValues.begin(), criteriaValues.end());
     loginCriteria.clear();
     for (auto& value : criteriaValues)
@@ -427,7 +434,7 @@ bool PlayerbotAIConfig::Initialize()
     worldBuffs.clear();
 
     //Get all config values starting with AiPlayerbot.WorldBuff
-    std::vector<std::string> values = configA->GetValues("AiPlayerbot.WorldBuff");
+    std::vector<std::string> values = GetOptionNames(config, "AiPlayerbot.WorldBuff");
 
     if (values.size())
     {
@@ -460,7 +467,7 @@ bool PlayerbotAIConfig::Initialize()
     }
 
     //todo: should be moved to server initialization routine, but module wise - without changes in World.cpp (void World::SetInitialWorldSettings())
-    GuildProgressSubsystem::instance().Load(*configA);
+    GuildProgressSubsystem::instance().Load();
 
     randomBotAccountPrefix = config.GetStringDefault("AiPlayerbot.RandomBotAccountPrefix", "rndbot");
     randomBotAccountCount = config.GetIntDefault("AiPlayerbot.RandomBotAccountCount", 50);

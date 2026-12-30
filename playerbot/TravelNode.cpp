@@ -1,5 +1,6 @@
 #include "TravelNode.h"
 #include "playerbot/TravelMgr.h"
+#include <future>
 
 #include <iomanip>
 #include <regex>

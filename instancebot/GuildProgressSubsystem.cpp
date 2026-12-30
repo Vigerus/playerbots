@@ -453,7 +453,7 @@ void GuildProgressSubsystem::Init()
 
 }
 
-void GuildProgressSubsystem::Load(const ConfigAccess& config)
+void GuildProgressSubsystem::Load()
 {
     std::lock_guard<std::mutex> lock(m_lock);
 

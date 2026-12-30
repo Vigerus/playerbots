@@ -23,6 +23,7 @@
 #endif
 
 #include <random>
+#include <future>
 
 std::map<uint8, std::vector<uint8> > RandomPlayerbotFactory::availableRaces;
 

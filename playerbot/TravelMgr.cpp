@@ -1,4 +1,5 @@
 #include "playerbot/TravelMgr.h"
+#include <future>
 #include <numeric>
 #include <iomanip>
 
