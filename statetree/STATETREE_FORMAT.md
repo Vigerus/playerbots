@@ -55,8 +55,8 @@ Plain XML comments inside a task's settings stay where they are (the server igno
 
 ### `<StateTree version="2">`
 
-The root element. `version`: the oldest server that can load the file, 2 or higher (2 to 9 share this format); a
-server skips files above its `STAI_TreeAsset::Version` (README: Versions). Children: `<Comment>`, at most one `<GlobalTasks>`, then the top level `<State>`s (at least one).
+The root element. `version`: the oldest server that can load the file, 2 or higher (2 to 10 share this format); a
+server skips files above its `STAI_TreeAsset::Version` (README: Versions). Children: `<Comment>`, `<Parameters>` (version 10), at most one `<GlobalTasks>`, then the top level `<State>`s (at least one); `<Include>` (version 10) may stand in for states or global tasks.
 The top level states are the children of the implicit **Root** state: paths start with `Root|`.
 
 ### `<GlobalTasks>`
@@ -129,6 +129,32 @@ Children: `<Comment>`, `<Conditions>` (the transition is only taken while they p
 Transitions are checked from the leaf state up to the top level state. Completion transitions of every active state
 see the completion; none matching: the tree selects again from Root. An `OnDelegate` delegate fired while no active
 state has a transition on it is remembered until one does.
+
+### `<Parameters>` and `<Include>` (version 10)
+
+Load time composition: one tree file serves several classes, its class parts come from fragment files.
+
+```xml
+<StateTree version="10">
+  <Parameters>
+    <Parameter name="Class"/>                       <!-- no default: the tree is only loaded with a value -->
+    <Parameter name="MinWinChance" default="0.7"/>
+  </Parameters>
+  <GlobalTasks>
+    <Include filename="statetree/{Class}/Fragment_Questing_{Class}.xml" section="GlobalTasks"/>
+  </GlobalTasks>
+  <Include filename="statetree/{Class}/Fragment_Questing_{Class}.xml" section="States"/>
+</StateTree>
+```
+
+- `{Name}` in any attribute value is replaced by the parameter's value (an unknown `{Name}` is an error).
+- A `Task_RunSubtree` passes the values: `<Subtree filename="statetree/STAI_NonCombat_Questing.xml"><Param name="Class" value="Warrior"/></Subtree>`.
+  The tree is loaded once per value set (named `STAI_NonCombat_Questing (Class=Warrior)` in the debug views); a tree
+  with a parameter without default is not loaded on its own (the log counts it as a template).
+- `<Include filename="..." section="...">` is replaced by the elements of the fragment's `<StateTreeFragment>` root
+  (or of its `<section>` child), with the same parameters; fragments may include fragments (8 deep). Included states
+  and global tasks are part of the tree: `Root|` paths reach them, and theirs reach the tree's. Fragment files are not
+  named `STAI_*` (the library loads those as trees).
 
 ## Paths
 

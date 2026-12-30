@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<StateTreeFragment>
+  <Comment>What a Mage buys at its trainer (included in TrainerProvider_GlobalTask and Task_LearnSpells): the spells its
+    trees use; every rank of the damage spells, armor, intellect and conjured food / water (they scale with the level),
+    one rank of the utility ones</Comment>
+  <Spell name="Frostbolt"/>
+  <Spell name="Fireball"/>
+  <Spell name="Arcane Intellect"/>
+  <Spell name="Frost Armor"/>
+  <Spell name="Ice Armor"/>
+  <Spell name="Mage Armor"/>
+  <Spell name="Conjure Water"/>
+  <Spell name="Conjure Food"/>
+  <Spell name="Polymorph"/>
+  <Spell name="Arcane Explosion"/>
+  <Spell name="Counterspell"/>
+  <Spell name="Remove Lesser Curse"/>
+  <Spell name="Evocation"/>
+</StateTreeFragment>

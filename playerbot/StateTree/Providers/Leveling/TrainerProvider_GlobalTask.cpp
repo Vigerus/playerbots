@@ -7,12 +7,15 @@
 
 #include "Entities/Creature.h"
 #include "Globals/ObjectMgr.h"
+#include "Spells/SpellMgr.h"
 #include "Grids/CellImpl.h"
 #include "Grids/GridNotifiers.h"
 #include "Grids/GridNotifiersImpl.h"
 
 #include <algorithm>
+#include <mutex>
 #include <stdexcept>
+#include <unordered_set>
 
 using namespace ai;
 
@@ -20,6 +23,49 @@ namespace
 {
     constexpr uint32 checkIntervalMs = 5000;
     constexpr float nearTrainer = 50.0f;    // yards: the trainer creature is looked up (for its guid)
+
+    std::string Lower(std::string text)
+    {
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        return text;
+    }
+
+    std::string SpellName(uint32 spellId)
+    {
+        const SpellEntry* spellInfo = sSpellTemplate.LookupEntry<SpellEntry>(spellId);
+        return spellInfo && spellInfo->SpellName[0] ? Lower(spellInfo->SpellName[0]) : std::string();
+    }
+}
+
+std::vector<TrainerProvider_GlobalTask::LearnSpell> TrainerProvider_GlobalTask::ParseSpellNames(const STAI_TaskConfig& config)
+{
+    // every spell name, once, to tell a typo
+    static std::unordered_set<std::string> known;
+    static std::once_flag once;
+    std::call_once(once, []()
+    {
+        for (uint32 id = 1; id < sSpellTemplate.GetMaxEntry(); ++id)
+            if (const SpellEntry* spellInfo = sSpellTemplate.LookupEntry<SpellEntry>(id))
+                if (spellInfo->SpellName[0])
+                    known.insert(Lower(spellInfo->SpellName[0]));
+    });
+
+    std::vector<LearnSpell> spells;
+    for (const auto& [key, child] : config)
+    {
+        if (key != "Spell")
+            continue;
+        const std::string name = child.get<std::string>("<xmlattr>.name", "");
+        if (!known.count(Lower(name)))
+            throw std::runtime_error("<Spell name=\"" + name + "\">: unknown spell");
+        const std::string ranks = child.get<std::string>("<xmlattr>.ranks", "0");
+        char* end = nullptr;
+        const unsigned long maxRank = std::strtoul(ranks.c_str(), &end, 10);
+        if (end == ranks.c_str() || *end)
+            throw std::runtime_error("<Spell name=\"" + name + "\" ranks=\"" + ranks + "\">: expected a rank number");
+        spells.push_back({ Lower(name), uint32(maxRank) });
+    }
+    return spells;
 }
 
 float TrainerProvider_GlobalTask::ParseRange(const STAI_TaskConfig& config)
@@ -35,11 +81,12 @@ float TrainerProvider_GlobalTask::ParseRange(const STAI_TaskConfig& config)
 void TrainerProvider_GlobalTask::Validate(const STAI_TaskConfig& config)
 {
     ParseRange(config);
+    ParseSpellNames(config);
 }
 
 std::unique_ptr<STAI_TaskBase> TrainerProvider_GlobalTask::Create(const STAI_TaskConfig& config)
 {
-    return std::make_unique<TrainerProvider_GlobalTask>(ParseRange(config));
+    return std::make_unique<TrainerProvider_GlobalTask>(ParseRange(config), ParseSpellNames(config));
 }
 
 bool TrainerProvider_GlobalTask::IsClassTrainerFor(const Player* bot, const CreatureInfo* info)
@@ -52,7 +99,8 @@ bool TrainerProvider_GlobalTask::IsClassTrainerFor(const Player* bot, const Crea
     return faction && botFaction && !faction->IsHostileTo(*botFaction);
 }
 
-std::vector<TrainerProvider_GlobalTask::Learnable> TrainerProvider_GlobalTask::FindLearnable(Player* bot, const CreatureInfo* trainer)
+std::vector<TrainerProvider_GlobalTask::Learnable> TrainerProvider_GlobalTask::FindLearnable(Player* bot, const CreatureInfo* trainer,
+    const std::vector<LearnSpell>& only)
 {
     std::vector<Learnable> spells;
     if (!trainer)
@@ -69,8 +117,16 @@ std::vector<TrainerProvider_GlobalTask::Learnable> TrainerProvider_GlobalTask::F
             if (!bot->IsSpellFitByClassAndRace(trainerSpell.learnedSpell, &reqLevel))
                 continue;
             reqLevel = trainerSpell.isProvidedReqLevel ? trainerSpell.reqLevel : std::max(reqLevel, trainerSpell.reqLevel);
-            if (bot->GetTrainerSpellState(&trainerSpell, reqLevel) == TRAINER_SPELL_GREEN)
-                spells.push_back({ trainerSpell.spell, trainerSpell.spellCost });
+            if (bot->GetTrainerSpellState(&trainerSpell, reqLevel) != TRAINER_SPELL_GREEN)
+                continue;
+            if (!only.empty())
+            {
+                const std::string name = SpellName(trainerSpell.learnedSpell);
+                const uint32 rank = sSpellMgr.GetSpellRank(trainerSpell.learnedSpell);
+                if (std::none_of(only.begin(), only.end(), [&](const LearnSpell& learn) { return learn.name == name && (!learn.maxRank || rank <= learn.maxRank); }))
+                    continue;
+            }
+            spells.push_back({ trainerSpell.spell, trainerSpell.spellCost });
         }
     };
     add(sObjectMgr.GetNpcTrainerSpells(trainer->Entry));
@@ -113,7 +169,7 @@ void TrainerProvider_GlobalTask::Update(TrainerProvider_GlobalTaskContext& conte
 
     // what the bot's money pays for, cheapest first
     const uint32 money = bot->GetMoney();
-    for (const Learnable& spell : FindLearnable(bot, ObjectMgr::GetCreatureTemplate(context.trainerEntry)))
+    for (const Learnable& spell : FindLearnable(bot, ObjectMgr::GetCreatureTemplate(context.trainerEntry), only))
     {
         if (context.cost + spell.cost > money)
             break;

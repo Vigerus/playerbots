@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<StateTree version="9">
+<StateTree version="10">
   <Comment>NonCombat subtree for Mage bots on their own, without a leader (run by STAI_NonCombat_Mage.xml): keeps itself
     up (decurse, buffs, conjured water and food, eat, rest), loots its kills, equips better items, sells junk when the bags are full, learns
     new spells at its trainer, else quests (grinding is off for now: STAI_NonCombat_Grind_Mage.xml is kept for the
@@ -38,8 +38,10 @@
       <Free value="2"/>
     </Task>
     <Task class="TrainerProvider_GlobalTask">
-      <Comment>spells the bot can learn and afford at its class trainer: newSpells, onNewSpells (the Train subtree goes there)</Comment>
+      <Comment>spells of its class list (Fragment_Learn_Mage.xml) the bot can learn and afford at its class trainer:
+        newSpells, onNewSpells (the Train subtree goes there)</Comment>
       <Range value="2000"/>
+      <Include filename="statetree/Mage/Fragment_Learn_Mage.xml"/>
     </Task>
     <Task class="LootProvider_GlobalTask">
       <Comment>the closest corpse the bot may loot: lootTarget, onLootable</Comment>
@@ -195,7 +197,9 @@
     </EnterConditions>
     <Tasks>
       <Task class="Task_RunSubtree">
-        <Subtree filename="statetree/STAI_NonCombat_Train.xml"/>
+        <Subtree filename="statetree/STAI_NonCombat_Train.xml">
+          <Param name="Class" value="Mage"/>
+        </Subtree>
       </Task>
     </Tasks>
     <Transitions>
@@ -211,7 +215,9 @@
     <Comment>the activity: questing until upkeep is needed again</Comment>
     <Tasks>
       <Task class="Task_RunSubtree">
-        <Subtree filename="statetree/Mage/STAI_NonCombat_Questing_Mage.xml"/>
+        <Subtree filename="statetree/STAI_NonCombat_Questing.xml">
+          <Param name="Class" value="Mage"/>
+        </Subtree>
       </Task>
     </Tasks>
     <Transitions>

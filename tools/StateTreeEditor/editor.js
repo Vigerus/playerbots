@@ -40,7 +40,7 @@ const KNOWN_ATTRS = {
   Transition: ['trigger', 'source', 'event', 'target', 'priority', 'delay', 'enabled'],
 };
 // the newest <StateTree version> the server loads (STAI_TreeAsset::Version)
-const TREE_VERSION = 9;
+const TREE_VERSION = 10;
 const TEMPLATE = '<?xml version="1.0" encoding="utf-8"?>\n<StateTree version="2">\n  <Comment>new state tree</Comment>\n' +
   '  <State name="Idle">\n    <Tasks>\n      <Task class="Task_Wait">\n        <Delay value="0"/>\n      </Task>\n' +
   '    </Tasks>\n  </State>\n</StateTree>\n';
@@ -841,8 +841,14 @@ function validateDoc() {
   let globalsCount = 0;
   for (const c of kids(r)) {
     if (c.tagName === 'GlobalTasks') { if (++globalsCount > 1) P('error', c, 'more than one <GlobalTasks>'); }
+    else if (c.tagName === 'Parameters') {
+      for (const p of kids(c)) if (p.tagName !== 'Comment' && (p.tagName !== 'Parameter' || !attr(p, 'name'))) P('error', p, '<Parameters> holds <Parameter name="..." default="..."/>');
+    }
+    else if (c.tagName === 'Include') { if (!attr(c, 'filename')) P('error', c, '<Include> needs filename="..."'); }
     else if (c.tagName !== 'Comment' && c.tagName !== 'State') P('error', c, 'unexpected <' + c.tagName + '> in <StateTree>');
   }
+  // paths into included states / global tasks only resolve on the server (the includes are expanded at load time)
+  const pathLevel = r.getElementsByTagName('Include').length ? 'warning' : 'error';
   if (!kids(r, 'State').length) P('error', r, 'the tree needs at least one top level <State>');
 
   const bool = (el, name) => {
@@ -903,7 +909,7 @@ function validateDoc() {
       const binding = attr(c, 'binding');
       if (!binding) return;
       const r = resolveMember(binding, 'property');
-      if (r.error) { P('error', c, "binding '" + binding + "': " + r.error); return; }
+      if (r.error) { P(pathLevel, c, "binding '" + binding + "': " + r.error); return; }
       const traits = r.prop.traits || [];
       const compare = attr(c, 'compare');
       const value = attr(c, 'value');
@@ -935,7 +941,7 @@ function validateDoc() {
       const binding = attr(c, 'binding');
       if (binding) {
         const r = resolveMember(binding, 'property');
-        if (r.error) P('error', c, "binding '" + binding + "': " + r.error);
+        if (r.error) P(pathLevel, c, "binding '" + binding + "': " + r.error);
         else if (!(r.prop.traits || []).includes('number')) P('error', c, "binding '" + binding + "' (" + r.prop.type + ') is not a number');
       }
       if (isNum(attr(c, 'min', '0')) && isNum(attr(c, 'max', '1')) && Number(attr(c, 'min', '0')) === Number(attr(c, 'max', '1'))) {
@@ -976,7 +982,7 @@ function validateDoc() {
         const lp = propOf(def, local);
         if (def && !lp) P('error', c, "<Binding> local '" + local + "' is not a property of " + cls);
         const r = resolveMember(external, 'property');
-        if (r.error) P('error', c, "<Binding> external '" + external + "': " + r.error);
+        if (r.error) P(pathLevel, c, "<Binding> external '" + external + "': " + r.error);
         else if (lp && canonType(lp.type) !== canonType(r.prop.type)) {
           P('error', c, "<Binding> '" + local + "' (" + lp.type + ") and '" + external + "' (" + r.prop.type + ') have different types');
         }
@@ -1005,7 +1011,7 @@ function validateDoc() {
     if (!target) P('error', tr, '<Transition> needs target="..."');
     else {
       const r = resolveTarget(target);
-      if (r.error) P('error', tr, "target '" + target + "': " + r.error);
+      if (r.error) P(pathLevel, tr, "target '" + target + "': " + r.error);
       else if (r.state && attr(r.state, 'enabled') === 'false') P('warning', tr, "target '" + target + "' is disabled");
       else if (r.special === 'NextState') {
         let next = state.nextElementSibling;
@@ -1017,7 +1023,7 @@ function validateDoc() {
       if (!attr(tr, 'source')) P('error', tr, 'OnDelegate needs source="Root|<TaskClass>::<delegate>"');
       else {
         const r = resolveMember(attr(tr, 'source'), 'delegate');
-        if (r.error) P('error', tr, "source '" + attr(tr, 'source') + "': " + r.error);
+        if (r.error) P(pathLevel, tr, "source '" + attr(tr, 'source') + "': " + r.error);
       }
     } else if (has(tr, 'source')) P('warning', tr, 'source is only used by OnDelegate');
     if (trigger === 'OnEvent') { if (!attr(tr, 'event')) P('error', tr, 'OnEvent needs event="<tag>"'); }
@@ -1112,7 +1118,8 @@ function validateDoc() {
         const key = attr(c, 'class') + '[' + attr(c, 'name') + ']';
         if (has(c, 'name') && gseen.has(key)) P('warning', c, 'two global tasks ' + key + ': paths only reach the first');
         gseen.set(key, c);
-      } else P('error', c, 'unexpected <' + c.tagName + '> in <GlobalTasks> (expected <Task class="...">)');
+      } else if (c.tagName === 'Include') { if (!attr(c, 'filename')) P('error', c, '<Include> needs filename="..."'); }
+      else P('error', c, 'unexpected <' + c.tagName + '> in <GlobalTasks> (expected <Task class="...">)');
     }
   }
   for (const s of allStates()) validateState(s);

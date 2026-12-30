@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<StateTreeFragment>
+  <Comment>The Mage's part of statetree/STAI_NonCombat_Questing.xml (included with Class=Mage): the pull from spell range</Comment>
+  <GlobalTasks>
+    <Task class="MovementGoal_GlobalTask" name="Pull Range" priority="32" kind="range">
+      <Comment>movement goal: in spell range and sight of the quest creature to pull, while not on the way to a giver / taker</Comment>
+      <Range max="spell"/>
+      <Binding local="target" external="Root|HuntProvider_GlobalTask::pullTarget"/>
+      <Conditions>
+        <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::handIn" inverted="true"/>
+        <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::pickUp" inverted="true"/>
+      </Conditions>
+    </Task>
+  </GlobalTasks>
+  <States>
+    <State name="Pull">
+      <Comment>the opener on a quest creature: once it is cast the unit fights the bot and the Combat tree takes over</Comment>
+      <EnterConditions>
+        <Condition class="Condition_Compare" binding="Root|HuntProvider_GlobalTask::pullTarget"/>
+        <Condition class="Condition_Compare" binding="Root|MovementGoal_GlobalTask[Pull Range]::inRange"/>
+      </EnterConditions>
+      <Tasks>
+        <Task class="Task_CastSpell" spellid="Frostbolt">
+          <Comment>Frostbolt from level 4, Fireball before</Comment>
+          <Fallback spellid="Fireball"/>
+          <Binding local="target" external="Root|HuntProvider_GlobalTask::pullTarget"/>
+        </Task>
+      </Tasks>
+    </State>
+  </States>
+</StateTreeFragment>

@@ -37,6 +37,17 @@ namespace ai
         using std::runtime_error::runtime_error;
     };
 
+    // a tree file with a <Parameter> without default, loaded without that value (the directory scan): not a tree of
+    // its own, it is loaded once per value set a Task_RunSubtree passes
+    class STAI_TreeTemplateSkip : public std::runtime_error
+    {
+    public:
+        using std::runtime_error::runtime_error;
+    };
+
+    // parameter values of a tree: name -> value
+    using STAI_TreeParams = std::map<std::string, std::string>;
+
     // an entry of a condition list: a <Condition class="..."> (Leaf) or an <All> / <Any> group of entries
     struct STAI_ConditionExpr
     {
@@ -147,12 +158,19 @@ namespace ai
     //     </State>
     //   </StateTree>
     // Loaded once and shared by every bot: per bot only the contexts of the nodes differ (STAI_TreeInstance).
+    // Load time composition (version 10):
+    //   <Parameters> <Parameter name="Class"/> <Parameter name="MinWinChance" default="0.7"/> </Parameters>
+    //     {Class} in any attribute value is replaced by the value a Task_RunSubtree passes (<Param name="Class"
+    //     value="Mage"/>) or the default; a tree is loaded once per value set
+    //   <Include filename="statetree/{Class}/Fragment_X_{Class}.xml" section="GlobalTasks"/>
+    //     in place of elements: the children of the fragment's <StateTreeFragment> (or of its <section> child),
+    //     its {...} replaced too; included parts share the tree's Root| paths
     class STAI_TreeAsset
     {
     public:
         // the newest <StateTree version="..."> this server loads (2 is the oldest); raise it when trees start using
         // node classes or settings older servers do not have, and give those trees the new version
-        static constexpr int Version = 9;
+        static constexpr int Version = 10;
 
         std::string name;   // file stem, e.g. STAI_Combat_Mage
         std::string file;
@@ -166,7 +184,13 @@ namespace ai
 
         // Throws std::runtime_error with a readable message on parse/validation errors, STAI_TreeFatalError when
         // two states have the same name or a path, transition or linked subtree is invalid.
-        static std::shared_ptr<const STAI_TreeAsset> Load(const std::string& file);
+        // With params (a Task_RunSubtree's <Param>s) the tree's <Parameters> get these values; STAI_TreeTemplateSkip
+        // when one without default has none.
+        static std::shared_ptr<const STAI_TreeAsset> Load(const std::string& file, const STAI_TreeParams& params = {});
+
+        // "statetree/X.xml?Class=Mage": a tree file with parameter values, as subtrees reference and the library keys it
+        static std::string MakeReference(const std::string& file, const STAI_TreeParams& params);
+        static void SplitReference(const std::string& reference, std::string& file, STAI_TreeParams& params);
 
         // tree with one unconditional "Idle" state waiting forever (Task_Wait, Delay 0)
         static std::shared_ptr<const STAI_TreeAsset> MakeIdle(const std::string& name);

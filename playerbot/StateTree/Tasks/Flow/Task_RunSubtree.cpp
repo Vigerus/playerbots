@@ -1,6 +1,7 @@
 #include "Task_RunSubtree.h"
 
 #include "playerbot/PlayerbotAI.h"
+#include "playerbot/StateTree/STAI_Tree.h"
 #include "playerbot/StateTree/STAI_TreeInstance.h"
 
 #include <stdexcept>
@@ -12,6 +13,25 @@ namespace
     std::string GetSubtreeFile(const STAI_TaskConfig& config)
     {
         return STAI_TaskFactory::GetSetting(config, "Subtree", "filename").value_or("");
+    }
+
+    // <Param name="..." value="..."/> children of <Subtree>
+    STAI_TreeParams GetSubtreeParams(const STAI_TaskConfig& config)
+    {
+        STAI_TreeParams params;
+        if (auto subtree = config.get_child_optional("Subtree"))
+        {
+            for (const auto& [key, param] : *subtree)
+            {
+                if (key == "<xmlattr>" || key == "<xmlcomment>" || key == "Comment")
+                    continue;
+                const std::string name = param.get<std::string>("<xmlattr>.name", "");
+                if (key != "Param" || name.empty() || !param.get_optional<std::string>("<xmlattr>.value"))
+                    throw std::runtime_error("<Subtree> holds <Param name=\"...\" value=\"...\"/> elements");
+                params[name] = param.get<std::string>("<xmlattr>.value");
+            }
+        }
+        return params;
     }
 }
 
@@ -29,11 +49,12 @@ void Task_RunSubtree::Validate(const STAI_TaskConfig& config)
     // the file itself is checked once every tree is loaded (missing subtrees, cycles)
     if (GetSubtreeFile(config).empty())
         throw std::runtime_error("missing <Subtree filename=\"statetree/STAI_*.xml\"/>");
+    GetSubtreeParams(config);
 }
 
 std::unique_ptr<STAI_TaskBase> Task_RunSubtree::Create(const STAI_TaskConfig& config)
 {
-    return std::make_unique<Task_RunSubtree>(GetSubtreeFile(config));
+    return std::make_unique<Task_RunSubtree>(STAI_TreeAsset::MakeReference(GetSubtreeFile(config), GetSubtreeParams(config)));
 }
 
 void Task_RunSubtree::LinkReferencedTrees(const std::function<std::shared_ptr<const STAI_TreeAsset>(const std::string& file)>& find)

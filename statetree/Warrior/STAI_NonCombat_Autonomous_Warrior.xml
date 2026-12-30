@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<StateTree version="10">
+  <Comment>NonCombat subtree for Warrior bots on their own, without a leader (run by STAI_NonCombat_Warrior.xml): loots its
+    kills, equips better items, sells junk when the bags are full, eats (or rests) below 60% health, learns new spells
+    at its trainer, else quests (statetree/STAI_NonCombat_Questing.xml with Class=Warrior)</Comment>
+  <GlobalTasks>
+    <Task class="StatsProvider_GlobalTask">
+      <Comment>health of the bot: healthPct, onHealthChanged</Comment>
+    </Task>
+    <Task class="InventoryProvider_GlobalTask">
+      <Comment>the bags: bagsFull (below 2 free slots with something to sell), onBagsFull; equipItem, onItemEquipRequest
+        (an item better than what is worn, ItemEvalSubsystem)</Comment>
+      <Low value="5"/>
+      <Free value="2"/>
+    </Task>
+    <Task class="TrainerProvider_GlobalTask">
+      <Comment>spells of its class list (Fragment_Learn_Warrior.xml) the bot can learn and afford at its class trainer:
+        newSpells, onNewSpells (the Train subtree goes there)</Comment>
+      <Range value="2000"/>
+      <Include filename="statetree/Warrior/Fragment_Learn_Warrior.xml"/>
+    </Task>
+    <Task class="LootProvider_GlobalTask">
+      <Comment>the closest corpse the bot may loot: lootTarget, onLootable</Comment>
+      <Range value="30"/>
+    </Task>
+    <Task class="MovementGoal_GlobalTask" name="Loot" priority="34" kind="range">
+      <Comment>movement goal: to the corpse to loot</Comment>
+      <Range max="3"/>
+      <Dead value="true"/>
+      <Binding local="target" external="Root|LootProvider_GlobalTask::lootTarget"/>
+    </Task>
+  </GlobalTasks>
+  <State name="Loot">
+    <Comment>right after a fight: the Loot goal walks to the corpse, then it is looted</Comment>
+    <EnterConditions>
+      <Condition class="Condition_Compare" binding="Root|LootProvider_GlobalTask::lootTarget"/>
+      <Condition class="Condition_Compare" binding="Root|MovementGoal_GlobalTask[Loot]::inRange"/>
+    </EnterConditions>
+    <Tasks>
+      <Task class="Task_Loot">
+        <Binding local="target" external="Root|LootProvider_GlobalTask::lootTarget"/>
+      </Task>
+    </Tasks>
+  </State>
+  <State name="Go Loot">
+    <Comment>on the way to the corpse; selects again every second (the corpse may be looted or ignored meanwhile, and an
+      arrival before this state started fires no delegate)</Comment>
+    <EnterConditions>
+      <Condition class="Condition_Compare" binding="Root|LootProvider_GlobalTask::lootTarget"/>
+    </EnterConditions>
+    <Tasks>
+      <Task class="Task_Wait">
+        <Delay value="1000"/>
+      </Task>
+    </Tasks>
+    <Transitions>
+      <Transition trigger="OnDelegate" source="Root|MovementGoal_GlobalTask[Loot]::onArrived" target="Root|Loot"/>
+      <Transition trigger="OnDelegate" source="Root|LootProvider_GlobalTask::onLootable" target="Root"/>
+    </Transitions>
+  </State>
+  <State name="Equip">
+    <Comment>a better item in the bags: worn at once (the old one goes to the bags, selling judges it again)</Comment>
+    <EnterConditions>
+      <Condition class="Condition_Compare" binding="Root|InventoryProvider_GlobalTask::equipItem"/>
+    </EnterConditions>
+    <Tasks>
+      <Task class="Task_EquipItem">
+        <Binding local="item" external="Root|InventoryProvider_GlobalTask::equipItem"/>
+      </Task>
+    </Tasks>
+  </State>
+  <State name="Sell">
+    <Comment>full bags: to the nearest vendor and sell the junk (loot and quest items need the room)</Comment>
+    <EnterConditions>
+      <Condition class="Condition_Compare" binding="Root|InventoryProvider_GlobalTask::bagsFull"/>
+    </EnterConditions>
+    <Tasks>
+      <Task class="Task_RunSubtree">
+        <Subtree filename="statetree/STAI_NonCombat_Sell.xml"/>
+      </Task>
+    </Tasks>
+    <Transitions>
+      <Transition trigger="OnDelegate" source="Root|StatsProvider_GlobalTask::onHealthChanged" target="Root">
+        <Conditions>
+          <Condition class="Condition_Compare" binding="Root|StatsProvider_GlobalTask::healthPct" compare="lesser" value="60"/>
+        </Conditions>
+      </Transition>
+    </Transitions>
+  </State>
+  <State name="Eat">
+    <Comment>below 60% health, while the bot does not move: food until full health (rage needs no rest)</Comment>
+    <EnterConditions>
+      <Condition class="Condition_Compare" binding="Root|StatsProvider_GlobalTask::healthPct" compare="lesser" value="60"/>
+      <Condition class="Condition_Compare" binding="Root|MovementGoal_GlobalTask[Loot]::movement" compare="equal" value="moving" inverted="true"/>
+    </EnterConditions>
+    <Tasks>
+      <Task class="Task_EatAndDrink">
+        <Health until="100"/>
+      </Task>
+    </Tasks>
+  </State>
+  <State name="Rest">
+    <Comment>nothing to eat (Eat failed): sits out the regeneration, then selects again</Comment>
+    <EnterConditions>
+      <Condition class="Condition_Compare" binding="Root|StatsProvider_GlobalTask::healthPct" compare="lesser" value="60"/>
+    </EnterConditions>
+    <Tasks>
+      <Task class="Task_Wait">
+        <Delay value="10000"/>
+      </Task>
+    </Tasks>
+  </State>
+  <State name="Train">
+    <Comment>new spells the bot can afford: to its class trainer before questing on</Comment>
+    <EnterConditions>
+      <Condition class="Condition_Compare" binding="Root|TrainerProvider_GlobalTask::newSpells"/>
+    </EnterConditions>
+    <Tasks>
+      <Task class="Task_RunSubtree">
+        <Subtree filename="statetree/STAI_NonCombat_Train.xml">
+          <Param name="Class" value="Warrior"/>
+        </Subtree>
+      </Task>
+    </Tasks>
+    <Transitions>
+      <Transition trigger="OnDelegate" source="Root|LootProvider_GlobalTask::onLootable" target="Root"/>
+      <Transition trigger="OnDelegate" source="Root|StatsProvider_GlobalTask::onHealthChanged" target="Root">
+        <Conditions>
+          <Condition class="Condition_Compare" binding="Root|StatsProvider_GlobalTask::healthPct" compare="lesser" value="60"/>
+        </Conditions>
+      </Transition>
+    </Transitions>
+  </State>
+  <State name="Quest">
+    <Comment>the activity: questing until upkeep is needed again</Comment>
+    <Tasks>
+      <Task class="Task_RunSubtree">
+        <Subtree filename="statetree/STAI_NonCombat_Questing.xml">
+          <Param name="Class" value="Warrior"/>
+        </Subtree>
+      </Task>
+    </Tasks>
+    <Transitions>
+      <Transition trigger="OnDelegate" source="Root|LootProvider_GlobalTask::onLootable" target="Root"/>
+      <Transition trigger="OnDelegate" source="Root|TrainerProvider_GlobalTask::onNewSpells" target="Root"/>
+      <Transition trigger="OnDelegate" source="Root|InventoryProvider_GlobalTask::onBagsFull" target="Root"/>
+      <Transition trigger="OnDelegate" source="Root|InventoryProvider_GlobalTask::onItemEquipRequest" target="Root"/>
+      <Transition trigger="OnDelegate" source="Root|StatsProvider_GlobalTask::onHealthChanged" target="Root">
+        <Conditions>
+          <Condition class="Condition_Compare" binding="Root|StatsProvider_GlobalTask::healthPct" compare="lesser" value="60"/>
+        </Conditions>
+      </Transition>
+    </Transitions>
+  </State>
+</StateTree>

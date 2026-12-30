@@ -36,25 +36,38 @@ namespace ai
     //   <GlobalTasks>
     //     <Task class="TrainerProvider_GlobalTask">
     //       <Range value="2000"/>    yards to a trainer, default 2000
+    //       <Spell name="Frostbolt"/>    optional: only these spells are learned, not every one the trainer has
+    //       <Spell name="Rend" ranks="4"/>     up to that rank (default every rank); the class list is a fragment:
+    //                                          <Include filename="statetree/Warrior/Fragment_Learn_Warrior.xml"/>
     //     </Task>
     //   </GlobalTasks>
     // Ticked: checks every 5s. Task_LearnSpells buys them.
     class TrainerProvider_GlobalTask : public STAI_DataProviderBase
     {
     public:
+        // a <Spell name="..." ranks="..."/> setting
+        struct LearnSpell
+        {
+            std::string name;   // lower case
+            uint32 maxRank = 0; // 0: every rank
+        };
+
         struct Learnable
         {
             uint32 spellId;     // the trainer spell (it teaches its learned spell)
             uint32 cost;
         };
 
-        explicit TrainerProvider_GlobalTask(float range) : range(range) {}
+        TrainerProvider_GlobalTask(float range, std::vector<LearnSpell> only) : range(range), only(std::move(only)) {}
 
         static void Validate(const STAI_TaskConfig& config);
         static std::unique_ptr<STAI_TaskBase> Create(const STAI_TaskConfig& config);
 
-        // the spells of the trainer the bot can learn now (green), cheapest first, money not checked
-        static std::vector<Learnable> FindLearnable(Player* bot, const CreatureInfo* trainer);
+        // the spells of the trainer the bot can learn now (green), cheapest first, money not checked; with only just
+        // those (up to their ranks)
+        static std::vector<Learnable> FindLearnable(Player* bot, const CreatureInfo* trainer, const std::vector<LearnSpell>& only = {});
+        // the <Spell name="..." ranks="..."/> settings; an unknown spell name throws
+        static std::vector<LearnSpell> ParseSpellNames(const STAI_TaskConfig& config);
         // a trainer of the bot's class that teaches it (not hostile to it)
         static bool IsClassTrainerFor(const Player* bot, const CreatureInfo* info);
 
@@ -76,5 +89,6 @@ namespace ai
         void Update(TrainerProvider_GlobalTaskContext& context) const;
 
         float range;
+        std::vector<LearnSpell> only;   // empty: every spell
     };
 }

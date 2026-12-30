@@ -800,6 +800,41 @@
           "repeat": false,
           "seen": true
         },
+        "SafeRadius": {
+          "attributes": {
+            "value": {
+              "examples": [
+                "10",
+                "12"
+              ]
+            }
+          },
+          "repeat": false,
+          "seen": true
+        },
+        "MinWinChance": {
+          "attributes": {
+            "value": {
+              "examples": [
+                "{MinWinChance}",
+                "0.75"
+              ]
+            }
+          },
+          "repeat": false,
+          "seen": true
+        },
+        "EntriesOnly": {
+          "attributes": {
+            "value": {
+              "examples": [
+                "true"
+              ]
+            }
+          },
+          "repeat": false,
+          "seen": true
+        },
         "Levels": {
           "attributes": {
             "below": {
@@ -810,18 +845,6 @@
             "above": {
               "examples": [
                 "1"
-              ]
-            }
-          },
-          "repeat": false,
-          "seen": true
-        },
-        "SafeRadius": {
-          "attributes": {
-            "value": {
-              "examples": [
-                "12",
-                "10"
               ]
             }
           },
@@ -844,29 +867,6 @@
             "value": {
               "examples": [
                 "150"
-              ]
-            }
-          },
-          "repeat": false,
-          "seen": true
-        },
-        "MinWinChance": {
-          "attributes": {
-            "value": {
-              "examples": [
-                "0.7",
-                "0.75"
-              ]
-            }
-          },
-          "repeat": false,
-          "seen": true
-        },
-        "EntriesOnly": {
-          "attributes": {
-            "value": {
-              "examples": [
-                "true"
               ]
             }
           },
@@ -1215,7 +1215,7 @@
           "seen": true
         }
       },
-      "uses": 1
+      "uses": 2
     },
     "LeaderProvider_GlobalTask": {
       "cppClass": "LeaderProvider_GlobalTask",
@@ -1283,7 +1283,7 @@
           "seen": true
         }
       },
-      "uses": 20
+      "uses": 21
     },
     "LevelingProvider_GlobalTask": {
       "cppClass": "LevelingProvider_GlobalTask",
@@ -1451,7 +1451,7 @@
           "seen": true
         }
       },
-      "uses": 1
+      "uses": 2
     },
     "MeleeProvider_GlobalTask": {
       "cppClass": "MeleeProvider_GlobalTask",
@@ -1699,11 +1699,11 @@
             "10",
             "30",
             "31",
-            "100",
-            "35",
-            "40",
-            "45",
-            "70"
+            "28",
+            "29",
+            "33",
+            "20",
+            "100"
           ]
         },
         "kind": {
@@ -1746,10 +1746,10 @@
             "max": {
               "examples": [
                 "5",
+                "4",
                 "spell",
                 "8",
                 "3",
-                "4",
                 "35",
                 "25",
                 "melee"
@@ -2101,7 +2101,7 @@
       "settingsHelp": "",
       "taskAttributes": {},
       "settings": {},
-      "uses": 32
+      "uses": 33
     },
     "TankTargetProvider_GlobalTask": {
       "cppClass": "TankTargetProvider_GlobalTask",
@@ -2479,7 +2479,7 @@
           "seen": true
         }
       },
-      "uses": 95
+      "uses": 94
     },
     "Task_CastTotem": {
       "cppClass": "Task_CastTotem",
@@ -2539,7 +2539,7 @@
           "seen": true
         }
       },
-      "uses": 20
+      "uses": 21
     },
     "Task_EquipItem": {
       "cppClass": "Task_EquipItem",
@@ -2561,7 +2561,7 @@
       "settingsHelp": "`<Binding local=\"item\" external=\"Root|InventoryProvider_GlobalTask::equipItem\"/>`",
       "taskAttributes": {},
       "settings": {},
-      "uses": 1
+      "uses": 2
     },
     "Task_LearnSpells": {
       "cppClass": "Task_LearnSpells",
@@ -2582,7 +2582,35 @@
       "doc": "buys every green spell the bot's money pays for at the trainer, cheapest first, as the Train button does (`CMSG_TRAINER_BUY_SPELL`: the core checks distance, level and money), then waits up to 3s for the trainer's teaching casts; Succeeded when it learned a spell or nothing is left to learn, Failed otherwise (out of reach, no money, nothing learned in time)",
       "settingsHelp": "`<Binding local=\"trainer\" external=\"Root|TrainerProvider_GlobalTask::trainer\"/>`",
       "taskAttributes": {},
-      "settings": {},
+      "settings": {
+        "Include": {
+          "attributes": {
+            "filename": {
+              "examples": [
+                "statetree/{Class}/Fragment_Learn_{Class}.xml"
+              ]
+            }
+          },
+          "repeat": false,
+          "seen": true
+        },
+        "Spell": {
+          "attributes": {
+            "name": {
+              "examples": [
+                "Frostbolt"
+              ]
+            },
+            "ranks": {
+              "examples": [
+                "4"
+              ]
+            }
+          },
+          "repeat": false,
+          "seen": false
+        }
+      },
       "uses": 1
     },
     "Task_Loot": {
@@ -2605,7 +2633,7 @@
       "settingsHelp": "`<Binding local=\"target\" external=\"Root|LootProvider_GlobalTask::lootTarget\"/>`",
       "taskAttributes": {},
       "settings": {},
-      "uses": 1
+      "uses": 2
     },
     "Task_OpenTrade": {
       "cppClass": "Task_OpenTrade",
@@ -2701,9 +2729,25 @@
           },
           "repeat": false,
           "seen": true
+        },
+        "Param": {
+          "attributes": {
+            "name": {
+              "examples": [
+                "Class"
+              ]
+            },
+            "value": {
+              "examples": [
+                "Warrior"
+              ]
+            }
+          },
+          "repeat": false,
+          "seen": false
         }
       },
-      "uses": 42
+      "uses": 46
     },
     "Task_SelfResurrect": {
       "cppClass": "Task_SelfResurrect",
@@ -2939,10 +2983,10 @@
               "examples": [
                 "0",
                 "1000",
+                "5000",
                 "1",
                 "100",
                 "10000",
-                "5000",
                 "200"
               ]
             },
@@ -2956,7 +3000,7 @@
           "seen": true
         }
       },
-      "uses": 68
+      "uses": 70
     },
     "TeamProvider_GlobalTask": {
       "cppClass": "TeamProvider_GlobalTask",
@@ -3180,9 +3224,39 @@
           },
           "repeat": false,
           "seen": true
+        },
+        "Include": {
+          "attributes": {
+            "filename": {
+              "examples": [
+                "statetree/{Class}/Fragment_Learn_{Class}.xml",
+                "statetree/Mage/Fragment_Learn_Mage.xml",
+                "statetree/Warrior/Fragment_Learn_Warrior.xml"
+              ]
+            }
+          },
+          "repeat": false,
+          "seen": true
+        },
+        "Spell": {
+          "attributes": {
+            "name": {
+              "examples": [
+                "Frostbolt",
+                "Rend"
+              ]
+            },
+            "ranks": {
+              "examples": [
+                "4"
+              ]
+            }
+          },
+          "repeat": false,
+          "seen": false
         }
       },
-      "uses": 2
+      "uses": 3
     },
     "UIInteractionProvider_GlobalTask": {
       "cppClass": "UIInteractionProvider_GlobalTask",

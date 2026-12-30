@@ -1,10 +1,12 @@
 #pragma once
 
 #include "playerbot/StateTree/STAI_TaskFactory.h"
+#include "playerbot/StateTree/Providers/Leveling/TrainerProvider_GlobalTask.h"
 
 #include "Entities/ObjectGuid.h"
 
 #include <string>
+#include <vector>
 
 namespace ai
 {
@@ -23,14 +25,17 @@ namespace ai
     // (range on the trainer) brings the bot there:
     //   <Task class="Task_LearnSpells">
     //     <Binding local="trainer" external="Root|TrainerProvider_GlobalTask::trainer"/>
+    //     <Spell name="Frostbolt" ranks="4"/>    optional: only these spells (up to the rank), as TrainerProvider_GlobalTask's
     //   </Task>
     // Succeeded once a bought spell is learned or when there is nothing left to learn, Failed when nothing could be
     // bought (out of reach, no money) or nothing was learned within 3s; its History entry tells which.
     class Task_LearnSpells : public STAI_TaskBase
     {
     public:
-        static void Validate(const STAI_TaskConfig& config) {}
-        static std::unique_ptr<STAI_TaskBase> Create(const STAI_TaskConfig& config) { return std::make_unique<Task_LearnSpells>(); }
+        explicit Task_LearnSpells(std::vector<TrainerProvider_GlobalTask::LearnSpell> only) : only(std::move(only)) {}
+
+        static void Validate(const STAI_TaskConfig& config);
+        static std::unique_ptr<STAI_TaskBase> Create(const STAI_TaskConfig& config);
 
         virtual const char* GetNodeClass() const override { return "Task_LearnSpells"; }
         inline static std::string task_name = "LearnSpells";
@@ -46,5 +51,7 @@ namespace ai
 
         virtual std::string GetDebugInfo() const override { return "Learn spells at the trainer"; }
         virtual std::string GetActivityInfo(const STAI_TaskContext& context) const override;
+    private:
+        std::vector<TrainerProvider_GlobalTask::LearnSpell> only;  // empty: every spell
     };
 }

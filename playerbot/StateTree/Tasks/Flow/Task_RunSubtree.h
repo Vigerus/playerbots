@@ -20,6 +20,10 @@ namespace ai
     //   <Task class="Task_RunSubtree">
     //     <Subtree filename="statetree/STAI_NonCombat.xml"/>
     //   </Task>
+    // A tree with <Parameters> gets their values (a tree with parameter values is loaded once per value set):
+    //     <Subtree filename="statetree/STAI_NonCombat_Questing.xml">
+    //       <Param name="Class" value="Warrior"/>
+    //     </Subtree>
     // The subtree is the shared tree of the library (every STAI_*.xml of the statetree directory is preloaded), linked
     // into the task at server start: entering the task loads and looks up nothing. A tree whose subtree is missing,
     // fails to load or runs the tree itself again is not loaded.
@@ -59,7 +63,7 @@ namespace ai
         virtual STAI_TreeInstance* GetRunningSubtree(STAI_TaskContext& context) const override;
 
     private:
-        std::string file;                               // relative to the config directory
+        std::string file;                               // relative to the config directory, with ?<param>=<value>&... (STAI_TreeAsset::MakeReference)
         std::shared_ptr<const STAI_TreeAsset> tree;     // the loaded file, linked at server start
     };
 }

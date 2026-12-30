@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<StateTree version="5">
+<StateTree version="10">
   <Comment>Training subtree for every class (run by the classes' Autonomous trees while TrainerProvider_GlobalTask::newSpells):
-    walks to the nearest class trainer and learns what the bot can afford; finishes once it learned</Comment>
+    walks to the nearest class trainer and learns what the bot can afford of its class list
+    (statetree/&lt;Class&gt;/Fragment_Learn_&lt;Class&gt;.xml, not every spell); finishes once it learned</Comment>
+  <Parameters>
+    <Parameter name="Class"/>
+  </Parameters>
   <GlobalTasks>
     <Task class="TrainerProvider_GlobalTask">
-      <Comment>the nearest class trainer and the spells the bot can learn there now: newSpells, trainerLocation, trainer</Comment>
+      <Comment>the nearest class trainer and the spells of the class list the bot can learn there now: newSpells,
+        trainerLocation, trainer</Comment>
       <Range value="2000"/>
+      <Include filename="statetree/{Class}/Fragment_Learn_{Class}.xml"/>
     </Task>
     <Task class="MovementGoal_GlobalTask" name="Trainer" priority="30" kind="location">
       <Comment>movement goal: to the trainer's spawn (a path, also through other zones of the map)</Comment>
@@ -26,6 +32,7 @@
     <Tasks>
       <Task class="Task_LearnSpells">
         <Binding local="trainer" external="Root|TrainerProvider_GlobalTask::trainer"/>
+        <Include filename="statetree/{Class}/Fragment_Learn_{Class}.xml"/>
       </Task>
     </Tasks>
     <Transitions>

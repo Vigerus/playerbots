@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<StateTree version="9">
-  <Comment>Questing subtree for Mage bots on their own (run by STAI_NonCombat_Autonomous_Mage.xml): turns in completed
-    quests (a hub's together), accepts the quests of givers around, then works on the open quest with the nearest
-    objective: pulls its creatures, uses its game objects (the Loot state of the Autonomous tree loots the kills);
-    the fight is the Combat tree's</Comment>
+<StateTree version="10">
+  <Comment>Questing subtree for bots on their own, any class (run by STAI_NonCombat_Autonomous_&lt;Class&gt;.xml with
+    &lt;Param name="Class"&gt;): turns in completed quests (a hub's together), accepts the quests of givers around, then
+    works on the open quest with the nearest objective: pulls its creatures, uses its game objects (the Loot state of the
+    Autonomous tree loots the kills); the fight is the Combat tree's. The class part comes from
+    statetree/&lt;Class&gt;/Fragment_Questing_&lt;Class&gt;.xml: its GlobalTasks section holds the "Pull Range" movement goal
+    (and what its pull needs), its States section the "Pull" state (and states before it, e.g. a warrior's Charge)</Comment>
+  <Parameters>
+    <Parameter name="Class"/>
+    <Parameter name="MinWinChance" default="0.7"/>
+  </Parameters>
   <GlobalTasks>
     <Task class="QuestProvider_GlobalTask">
       <Comment>the plan: pickUp / giverLocation / giver, handIn / takerLocation / taker, quest / objectiveLocation /
@@ -16,10 +22,10 @@
     </Task>
     <Task class="HuntProvider_GlobalTask">
       <Comment>what to pull: only the creatures the open quests need (pullTarget), the closest safe one; adds are taken on
-        while the simulated fight is won 70% of the time (winChance, unsafe)</Comment>
+        while the simulated fight is won MinWinChance of the time (winChance, unsafe)</Comment>
       <Range value="50"/>
       <SafeRadius value="10"/>
-      <MinWinChance value="0.7"/>
+      <MinWinChance value="{MinWinChance}"/>
       <EntriesOnly value="true"/>
       <Binding local="entries" external="Root|QuestProvider_GlobalTask::objectiveEntries"/>
     </Task>
@@ -57,15 +63,7 @@
         <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::handIn" inverted="true"/>
       </Conditions>
     </Task>
-    <Task class="MovementGoal_GlobalTask" name="Pull Range" priority="32" kind="range">
-      <Comment>movement goal: in spell range and sight of the quest creature to pull, while not on the way to a giver / taker</Comment>
-      <Range max="spell"/>
-      <Binding local="target" external="Root|HuntProvider_GlobalTask::pullTarget"/>
-      <Conditions>
-        <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::handIn" inverted="true"/>
-        <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::pickUp" inverted="true"/>
-      </Conditions>
-    </Task>
+    <Include filename="statetree/{Class}/Fragment_Questing_{Class}.xml" section="GlobalTasks"/>
     <Task class="MovementGoal_GlobalTask" name="Object Range" priority="33" kind="range">
       <Comment>movement goal: next to the quest game object (interaction distance)</Comment>
       <Range max="4"/>
@@ -152,23 +150,10 @@
       </Task>
     </Tasks>
   </State>
-  <State name="Pull">
-    <Comment>the opener on a quest creature: once it is cast the unit fights the bot and the Combat tree takes over</Comment>
-    <EnterConditions>
-      <Condition class="Condition_Compare" binding="Root|HuntProvider_GlobalTask::pullTarget"/>
-      <Condition class="Condition_Compare" binding="Root|MovementGoal_GlobalTask[Pull Range]::inRange"/>
-    </EnterConditions>
-    <Tasks>
-      <Task class="Task_CastSpell" spellid="Frostbolt">
-        <Comment>Frostbolt from level 4, Fireball before</Comment>
-        <Fallback spellid="Fireball"/>
-        <Binding local="target" external="Root|HuntProvider_GlobalTask::pullTarget"/>
-      </Task>
-    </Tasks>
-  </State>
+  <Include filename="statetree/{Class}/Fragment_Questing_{Class}.xml" section="States"/>
   <State name="Search">
     <Comment>walking to the quest creature, the object or the objective's next spawn point: selects again every second
-      (a failed Pull, or an arrival before this state started, fires no delegate)</Comment>
+      (a failed pull, or an arrival before this state started, fires no delegate)</Comment>
     <EnterConditions>
       <Any>
         <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::objectiveLocation"/>
@@ -182,7 +167,7 @@
       </Task>
     </Tasks>
     <Transitions>
-      <Transition trigger="OnDelegate" source="Root|MovementGoal_GlobalTask[Pull Range]::onArrived" target="Root|Pull"/>
+      <Transition trigger="OnDelegate" source="Root|MovementGoal_GlobalTask[Pull Range]::onArrived" target="Root"/>
       <Transition trigger="OnDelegate" source="Root|MovementGoal_GlobalTask[Object Range]::onArrived" target="Root|Use Object"/>
       <Transition trigger="OnDelegate" source="Root|HuntProvider_GlobalTask::onPullTarget" target="Root"/>
       <Transition trigger="OnDelegate" source="Root|QuestProvider_GlobalTask::onQuestsChanged" target="Root"/>

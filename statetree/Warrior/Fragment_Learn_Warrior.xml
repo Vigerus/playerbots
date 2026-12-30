@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<StateTreeFragment>
+  <Comment>What a Warrior buys at its trainer (included in TrainerProvider_GlobalTask and Task_LearnSpells): the spells its
+    trees use, the ranks that pay for themselves while leveling (wowhead's Arms leveling guide: every rank of Battle Shout
+    and Mortal Strike, Heroic Strike up to rank 4, a single rank of the situational ones); talents' higher ranks only
+    show once the talent is taken</Comment>
+  <Spell name="Battle Shout"/>
+  <Spell name="Heroic Strike" ranks="4"/>
+  <Spell name="Charge"/>
+  <Spell name="Parry"/>
+  <Spell name="Bloodrage"/>
+  <Spell name="Execute"/>
+  <Spell name="Overpower" ranks="1"/>
+  <Spell name="Revenge" ranks="1"/>
+  <Spell name="Cleave" ranks="1"/>
+  <Spell name="Demoralizing Shout" ranks="1"/>
+  <Spell name="Sunder Armor" ranks="1"/>
+  <Spell name="Shield Bash" ranks="1"/>
+  <Spell name="Pummel" ranks="1"/>
+  <Spell name="Intercept" ranks="1"/>
+  <Spell name="Taunt"/>
+  <Spell name="Shield Block"/>
+  <Spell name="Shield Wall"/>
+  <Spell name="Whirlwind"/>
+  <Spell name="Mortal Strike"/>
+  <Spell name="Bloodthirst"/>
+  <Spell name="Shield Slam"/>
+</StateTreeFragment>

@@ -22,6 +22,16 @@ namespace
     }
 }
 
+void Task_LearnSpells::Validate(const STAI_TaskConfig& config)
+{
+    TrainerProvider_GlobalTask::ParseSpellNames(config);
+}
+
+std::unique_ptr<STAI_TaskBase> Task_LearnSpells::Create(const STAI_TaskConfig& config)
+{
+    return std::make_unique<Task_LearnSpells>(TrainerProvider_GlobalTask::ParseSpellNames(config));
+}
+
 EActionRunStatus Task_LearnSpells::OnEnterState(STAI_TaskContext& baseContext) const
 {
     TRACE_CPU_PROFILER_ENTRY_SCOPE(Task_LearnSpells::OnEnterState);
@@ -35,7 +45,7 @@ EActionRunStatus Task_LearnSpells::OnEnterState(STAI_TaskContext& baseContext) c
 
     StartLog(context);
     std::ostringstream out;
-    const std::vector<TrainerProvider_GlobalTask::Learnable> spells = TrainerProvider_GlobalTask::FindLearnable(bot, trainer->GetCreatureInfo());
+    const std::vector<TrainerProvider_GlobalTask::Learnable> spells = TrainerProvider_GlobalTask::FindLearnable(bot, trainer->GetCreatureInfo(), only);
     context.greenBefore = spells.size();
     if (!bot->GetNPCIfCanInteractWith(trainer->GetObjectGuid(), UNIT_NPC_FLAG_TRAINER))
     {
@@ -76,7 +86,7 @@ EActionRunStatus Task_LearnSpells::OnTick(STAI_TaskContext& baseContext, uint32 
         return LogStatus(context, EActionRunStatus::Failed);
 
     // a learned spell is no longer green
-    const size_t green = TrainerProvider_GlobalTask::FindLearnable(context.bot, trainer->GetCreatureInfo()).size();
+    const size_t green = TrainerProvider_GlobalTask::FindLearnable(context.bot, trainer->GetCreatureInfo(), only).size();
     if (green < context.greenBefore)
     {
         context.result += ", learned " + std::to_string(context.greenBefore - green);

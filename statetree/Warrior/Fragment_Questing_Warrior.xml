@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<StateTreeFragment>
+  <Comment>The Warrior's part of statetree/STAI_NonCombat_Questing.xml (included with Class=Warrior): Charge from 8 - 25
+    yards once it is known (level 4), else walking into melee and the auto attack</Comment>
+  <GlobalTasks>
+    <Task class="CooldownProvider_GlobalTask">
+      <Comment>Charge known and off cooldown: ready[100] (an unknown spell is never ready)</Comment>
+      <Spell id="100"/>
+      <!-- Charge (level 4) -->
+    </Task>
+    <Task class="WarriorProvider_GlobalTask">
+      <Comment>the stance Charge needs (battle): stance</Comment>
+    </Task>
+    <Task class="MovementGoal_GlobalTask" name="Charge Range" priority="32" kind="range">
+      <Comment>movement goal: 8 - 25 yards from the quest creature to pull and in sight, while Charge is ready</Comment>
+      <Range min="8" max="25"/>
+      <Binding local="target" external="Root|HuntProvider_GlobalTask::pullTarget"/>
+      <Conditions>
+        <Condition class="Condition_Compare" binding="Root|CooldownProvider_GlobalTask::ready" key="100"/>
+        <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::handIn" inverted="true"/>
+        <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::pickUp" inverted="true"/>
+      </Conditions>
+    </Task>
+    <Task class="MovementGoal_GlobalTask" name="Pull Range" priority="32" kind="range">
+      <Comment>movement goal: in melee reach of the quest creature to pull, while Charge is not ready (not learned yet,
+        on cooldown)</Comment>
+      <Range max="melee"/>
+      <Binding local="target" external="Root|HuntProvider_GlobalTask::pullTarget"/>
+      <Conditions>
+        <Condition class="Condition_Compare" binding="Root|CooldownProvider_GlobalTask::ready" key="100" inverted="true"/>
+        <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::handIn" inverted="true"/>
+        <Condition class="Condition_Compare" binding="Root|QuestProvider_GlobalTask::pickUp" inverted="true"/>
+      </Conditions>
+    </Task>
+  </GlobalTasks>
+  <States>
+    <State name="Charge" retryDelay="3000">
+      <Comment>the opener from 8 - 25 yards (battle stance for it): the unit fights the bot and the Combat tree takes over;
+        a Charge that cannot be done (no path) is tried again after 3s, HuntProvider drops the unit after 30s</Comment>
+      <EnterConditions>
+        <Condition class="Condition_Compare" binding="Root|HuntProvider_GlobalTask::pullTarget"/>
+        <Condition class="Condition_Compare" binding="Root|CooldownProvider_GlobalTask::ready" key="100"/>
+        <Condition class="Condition_Compare" binding="Root|MovementGoal_GlobalTask[Charge Range]::inRange"/>
+      </EnterConditions>
+      <State name="Charge Stance">
+        <Tasks>
+          <Task class="Task_Stance">
+            <Stance value="battle"/>
+          </Task>
+        </Tasks>
+        <Transitions>
+          <Transition trigger="OnStateSucceeded" target="NextState"/>
+        </Transitions>
+      </State>
+      <State name="Charge CastSpell">
+        <Tasks>
+          <Task class="Task_CastSpell" spellid="Charge">
+            <Binding local="target" external="Root|HuntProvider_GlobalTask::pullTarget"/>
+          </Task>
+        </Tasks>
+      </State>
+    </State>
+    <State name="Pull">
+      <Comment>in melee reach: the auto attack on the quest creature; its first swing starts the fight</Comment>
+      <EnterConditions>
+        <Condition class="Condition_Compare" binding="Root|HuntProvider_GlobalTask::pullTarget"/>
+        <Condition class="Condition_Compare" binding="Root|MovementGoal_GlobalTask[Pull Range]::inRange"/>
+      </EnterConditions>
+      <Tasks>
+        <Task class="Task_StartAttack">
+          <Binding local="target" external="Root|HuntProvider_GlobalTask::pullTarget"/>
+        </Task>
+      </Tasks>
+    </State>
+  </States>
+</StateTreeFragment>

@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <functional>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -764,28 +765,182 @@ std::string STAI_ConditionExpr::GetText() const
     return text + ")";
 }
 
-std::shared_ptr<const STAI_TreeAsset> STAI_TreeAsset::Load(const std::string& file)
+namespace
+{
+    constexpr int maxIncludeDepth = 8;
+
+    ptree ReadXml(const std::string& file)
+    {
+        ptree document;
+        try
+        {
+            boost::property_tree::read_xml(STAI_NodeFactory::ResolvePath(file).string(), document,
+                boost::property_tree::xml_parser::trim_whitespace | boost::property_tree::xml_parser::no_comments);
+        }
+        catch (const boost::property_tree::xml_parser_error& error)
+        {
+            throw std::runtime_error(file + ":" + std::to_string(error.line()) + ": " + error.message());
+        }
+        return document;
+    }
+
+    // {Name} replaced by the parameter's value
+    std::string Substitute(const std::string& text, const STAI_TreeParams& params, const std::string& where)
+    {
+        std::string result;
+        size_t position = 0;
+        while (true)
+        {
+            const size_t open = text.find('{', position);
+            if (open == std::string::npos)
+                return result + text.substr(position);
+            const size_t close = text.find('}', open);
+            if (close == std::string::npos)
+                throw std::runtime_error(where + ": '{' without '}' in '" + text + "'");
+            const std::string name = text.substr(open + 1, close - open - 1);
+            auto value = params.find(name);
+            if (value == params.end())
+                throw std::runtime_error(where + ": unknown parameter {" + name + "} in '" + text + "'");
+            result += text.substr(position, open - position) + value->second;
+            position = close + 1;
+        }
+    }
+
+    // the attributes' {Name}s replaced and every <Include> replaced by the fragment's elements, down the whole node
+    void Expand(ptree& node, const STAI_TreeParams& params, const std::string& where, int depth)
+    {
+        ptree result(node.data());
+        for (auto& [key, child] : node)
+        {
+            if (key == "<xmlattr>")
+            {
+                ptree attributes = child;
+                for (auto& [name, value] : attributes)
+                    value.data() = Substitute(value.data(), params, where);
+                result.push_back({ key, attributes });
+                continue;
+            }
+
+            if (key != "Include")
+            {
+                ptree copy = child;
+                Expand(copy, params, where, depth);
+                result.push_back({ key, copy });
+                continue;
+            }
+
+            if (depth >= maxIncludeDepth)
+                throw std::runtime_error(where + ": <Include> nested more than " + std::to_string(maxIncludeDepth) + " deep");
+            const std::string file = Substitute(child.get<std::string>("<xmlattr>.filename", ""), params, where);
+            const std::string section = Substitute(child.get<std::string>("<xmlattr>.section", ""), params, where);
+            if (file.empty())
+                throw std::runtime_error(where + ": <Include> needs filename=\"...\"");
+
+            ptree document = ReadXml(file);
+            auto fragment = document.get_child_optional("StateTreeFragment");
+            if (!fragment)
+                throw std::runtime_error(file + " (included by " + where + "): missing <StateTreeFragment> element");
+            ptree part = *fragment;
+            if (!section.empty())
+            {
+                auto found = fragment->get_child_optional(section);
+                if (!found)
+                    throw std::runtime_error(file + " (included by " + where + "): no <" + section + "> in <StateTreeFragment>");
+                part = *found;
+            }
+            Expand(part, params, file, depth + 1);
+            for (auto& [partKey, partChild] : part)
+                if (partKey != "<xmlattr>" && partKey != "<xmlcomment>" && partKey != "Comment")
+                    result.push_back({ partKey, partChild });
+        }
+        node.swap(result);
+    }
+}
+
+std::string STAI_TreeAsset::MakeReference(const std::string& file, const STAI_TreeParams& params)
+{
+    std::string reference = file;
+    char separator = '?';
+    for (const auto& [name, value] : params)
+    {
+        reference += separator + name + "=" + value;
+        separator = '&';
+    }
+    return reference;
+}
+
+void STAI_TreeAsset::SplitReference(const std::string& reference, std::string& file, STAI_TreeParams& params)
+{
+    const size_t query = reference.find('?');
+    file = reference.substr(0, query);
+    params.clear();
+    if (query == std::string::npos)
+        return;
+
+    std::istringstream in(reference.substr(query + 1));
+    std::string pair;
+    while (std::getline(in, pair, '&'))
+    {
+        const size_t equals = pair.find('=');
+        if (equals != std::string::npos)
+            params[pair.substr(0, equals)] = pair.substr(equals + 1);
+    }
+}
+
+std::shared_ptr<const STAI_TreeAsset> STAI_TreeAsset::Load(const std::string& file, const STAI_TreeParams& params)
 {
     const std::filesystem::path path = STAI_NodeFactory::ResolvePath(file);
-
-    ptree document;
-    try
-    {
-        boost::property_tree::read_xml(path.string(), document, boost::property_tree::xml_parser::trim_whitespace | boost::property_tree::xml_parser::no_comments);
-    }
-    catch (const boost::property_tree::xml_parser_error& error)
-    {
-        throw std::runtime_error(file + ":" + std::to_string(error.line()) + ": " + error.message());
-    }
+    const std::string reference = MakeReference(file, params);
+    ptree document = ReadXml(file);
 
     auto root = document.get_child_optional("StateTree");
     if (!root)
         throw std::runtime_error(file + ": missing <StateTree version=\"2\"> element" + (document.get_child_optional("Root") ?
             " (a v1 file: convert it with tools/StateTreeEditor/convert_v1_to_v2.py)" : ""));
 
+    // <Parameters>: each declared one gets the passed value, else its default
+    STAI_TreeParams values;
+    std::vector<std::string> declared, missing;
+    if (auto parameters = root->get_child_optional("Parameters"))
+    {
+        for (const auto& [key, parameter] : *parameters)
+        {
+            if (key == "<xmlattr>" || key == "<xmlcomment>" || key == "Comment")
+                continue;
+            const std::string name = parameter.get<std::string>("<xmlattr>.name", "");
+            if (key != "Parameter" || name.empty())
+                throw std::runtime_error(file + ": <Parameters> holds <Parameter name=\"...\" default=\"...\"/> elements");
+            declared.push_back(name);
+            if (auto passed = params.find(name); passed != params.end())
+                values[name] = passed->second;
+            else if (auto fallback = parameter.get_optional<std::string>("<xmlattr>.default"))
+                values[name] = *fallback;
+            else
+                missing.push_back(name);
+        }
+        root->erase("Parameters");
+    }
+    for (const auto& [name, value] : params)
+        if (std::find(declared.begin(), declared.end(), name) == declared.end())
+            throw std::runtime_error(reference + ": unknown parameter " + name + " (not in its <Parameters>)");
+    if (!missing.empty())
+    {
+        if (params.empty())
+            throw STAI_TreeTemplateSkip(file + ": needs parameter " + missing.front() + " (loaded per Task_RunSubtree <Param> set)");
+        throw std::runtime_error(reference + ": parameter " + missing.front() + " has no value");
+    }
+    Expand(*root, values, reference, 0);
+
     auto asset = std::make_shared<STAI_TreeAsset>();
-    asset->file = file;
+    asset->file = reference;
     asset->name = path.stem().string();
+    if (!params.empty())
+    {
+        std::string names;
+        for (const auto& [name, value] : params)
+            names += (names.empty() ? "" : ", ") + name + "=" + value;
+        asset->name += " (" + names + ")";
+    }
 
     Loader loader(*asset);
     loader.ParseTree(*root);
@@ -871,13 +1026,15 @@ namespace ai
     }
 }
 
-std::string STAI_TreeLibrary::GetFileKey(const std::string& file)
+std::string STAI_TreeLibrary::GetFileKey(const std::string& reference)
 {
-    std::string key = STAI_NodeFactory::ResolvePath(file).generic_string();
+    // the path part only is the file's; parameter values keep their case
+    const size_t query = reference.find('?');
+    std::string key = STAI_NodeFactory::ResolvePath(reference.substr(0, query)).generic_string();
 #ifdef _WIN32
     std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return char(std::tolower(c)); });
 #endif
-    return key;
+    return query == std::string::npos ? key : key + reference.substr(query);
 }
 
 // drops trees running a subtree that is not loaded (failed or missing) or running themselves through subtrees
@@ -970,6 +1127,7 @@ void STAI_TreeLibrary::LoadFromConfig()
     auto loaded = std::make_shared<Snapshot>();
     uint32 errors = 0;
     uint32 skipped = 0;     // files of a newer version
+    uint32 templates = 0;   // files with parameters, loaded per value set
     std::vector<std::string> fatalErrors;
 
     auto loadFile = [&](const std::string& file) -> bool
@@ -980,8 +1138,16 @@ void STAI_TreeLibrary::LoadFromConfig()
 
         try
         {
-            loaded->files.emplace(key, STAI_TreeAsset::Load(file));
+            std::string path;
+            STAI_TreeParams params;
+            STAI_TreeAsset::SplitReference(file, path, params);
+            loaded->files.emplace(key, STAI_TreeAsset::Load(path, params));
             return true;
+        }
+        catch (const STAI_TreeTemplateSkip&)
+        {
+            ++templates;
+            return false;
         }
         catch (const STAI_TreeFatalError& error)
         {
@@ -1040,6 +1206,30 @@ void STAI_TreeLibrary::LoadFromConfig()
             addSlot(classId, className);
     }
 
+    // the trees with parameter values the subtrees ask for (they may ask for more)
+    std::set<std::string> tried;
+    for (bool added = true; added; )
+    {
+        added = false;
+        std::vector<std::string> references;
+        auto collect = [&](const STAI_TaskDef& task)
+        {
+            for (const std::string& reference : task.task->GetReferencedTrees())
+                if (reference.find('?') != std::string::npos && !loaded->files.count(GetFileKey(reference)) && tried.insert(GetFileKey(reference)).second)
+                    references.push_back(reference);
+        };
+        for (const auto& [key, asset] : loaded->files)
+        {
+            for (const STAI_TaskDef& task : asset->globalTasks)
+                collect(task);
+            for (const STAI_StateDef& state : asset->states)
+                for (const STAI_TaskDef& task : state.tasks)
+                    collect(task);
+        }
+        for (const std::string& reference : references)
+            added = loadFile(reference) || added;
+    }
+
     RemoveBrokenSubtrees(loaded->files, errors);
 
     // every subtree a task runs is linked into it now: a bot entering the task only creates its contexts
@@ -1068,8 +1258,8 @@ void STAI_TreeLibrary::LoadFromConfig()
         loaded->trees[{ slot.state, slot.classId }] = it->second;
     }
 
-    sLog.outString("StateTree: %u tree files loaded, %u tree slots configured (%u errors, %u files of a newer version skipped)",
-        uint32(loaded->files.size()), uint32(loaded->trees.size()), errors, skipped);
+    sLog.outString("StateTree: %u tree files loaded, %u tree slots configured (%u errors, %u files of a newer version skipped, %u templates)",
+        uint32(loaded->files.size()), uint32(loaded->trees.size()), errors, skipped, templates);
 
     if (!fatalErrors.empty())
     {
